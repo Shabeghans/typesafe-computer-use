@@ -32,7 +32,7 @@ def test_writer_goes_through_openrouter_with_its_model_names(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret")
     monkeypatch.delenv("CLICKER_WRITER_MODEL", raising=False)
     assert writer_client() == {"auth_token": "sk-or-test", "base_url": OPENROUTER_BASE_URL}
-    assert writer_model() == "anthropic/claude-haiku-4.5"
+    assert writer_model() == "anthropic/claude-haiku-5.5"
     client = make_writer()
     assert client.api_key is None and client.auth_token == "sk-or-test"  # the Anthropic key is never sent
 
@@ -41,7 +41,7 @@ def test_writer_falls_back_to_anthropic(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("CLICKER_WRITER_MODEL", raising=False)
     assert writer_client() == {}
-    assert writer_model() == "claude-haiku-4-5"
+    assert writer_model() == "claude-haiku-5-5"
 
 
 def test_valid_url():

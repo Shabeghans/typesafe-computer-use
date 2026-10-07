@@ -67,7 +67,7 @@ cp .env.example .env     # fill in the keys
 | `ANTHROPIC_API_KEY` | no | calls Claude directly instead; used only when `OPENROUTER_API_KEY` is unset |
 | `CLICKER_EMAIL` | no | enables the `type_email` action |
 | `CLICKER_BROWSER` | no | defaults to `Comet`; any browser with Chrome's AppleScript suite works, such as `Google Chrome` |
-| `CLICKER_WRITER_MODEL` | no | defaults to `claude-haiku-4-5` (`anthropic/claude-haiku-4.5` on OpenRouter) |
+| `CLICKER_WRITER_MODEL` | no | defaults to `claude-haiku-5-5` (`anthropic/claude-haiku-5.5` on OpenRouter) |
 | `CLICKER_ANSWER_MODEL` | no | reads the last screen for the final answer; defaults to `claude-sonnet-5` (`anthropic/claude-sonnet-5` on OpenRouter) |
 
 Grant your terminal **Screen Recording** and **Accessibility** in System Settings >

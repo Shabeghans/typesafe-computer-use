@@ -11,13 +11,13 @@ ABORT_CORNER_PX = 4
 DEFAULT_MIN_CONFIDENCE = 0.4
 DEFAULT_STEPS = 100
 DEFAULT_DELAY = 2.0
-DEFAULT_WRITER_MODEL = "claude-haiku-4-5"
+DEFAULT_WRITER_MODEL = "claude-haiku-5-5"
 DEFAULT_ANSWER_MODEL = "claude-sonnet-5"  # runs once per run, on a screenshot: worth a stronger reader
 DEFAULT_BROWSER = "Comet"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api"  # serves TypeSafe's /v1/systemone and Anthropic's /v1/messages
 # OpenRouter names the Claude models with a vendor prefix and dotted versions.
 OPENROUTER_MODELS = {
-    "claude-haiku-4-5": "anthropic/claude-haiku-4.5",
+    "claude-haiku-5-5": "anthropic/claude-haiku-5.5",
     "claude-sonnet-5": "anthropic/claude-sonnet-5",
 }
 
