@@ -1,5 +1,5 @@
 from typesafe_computer_use import wake
-from typesafe_computer_use.wake import WakePhrase, after, words
+from typesafe_computer_use.wake import WakePhrase, after, restarted, words
 
 
 class Clock:
@@ -43,13 +43,16 @@ def test_the_request_after_the_phrase_ends_with_a_silence():
     assert not heard.awake
 
 
-def test_a_pause_after_the_phrase_waits_for_the_request():
+def test_a_pause_after_the_phrase_hears_the_request_in_a_fresh_segment():
     heard, clock, events = listener()
     heard.heard(1, "Jarvis wake up.")
-    clock.now += wake.END_SILENCE + 1
+    clock.now += wake.SETTLE + 0.01
     heard.tick()
-    assert heard.awake  # nothing said after it yet: keep waiting
-    heard.heard(1, "Jarvis wake up. Open notes")
+    assert heard.awake and events == [("wake",), ("reset",)]  # a fresh segment, still awake
+    clock.now += wake.END_SILENCE
+    heard.tick()
+    assert events == [("wake",), ("reset",)]  # only once
+    heard.heard(2, "Open notes")
     clock.now += wake.END_SILENCE
     heard.tick()
     assert events[-1] == ("request", "Open notes")
@@ -115,3 +118,30 @@ def test_the_phrase_comes_from_the_environment(monkeypatch):
     assert wake.phrase() == wake.DEFAULT_PHRASE
     monkeypatch.setenv(wake.PHRASE_ENV, "  okay mister robot ")
     assert wake.phrase() == "okay mister robot"
+
+
+def test_a_pause_after_the_phrase_where_the_recognizer_starts_over():
+    # What JevEars reported for "Jarvis, wake up." ... "Open GitHub.", in one segment.
+    heard, clock, events = listener()
+    for text in ["Jarvis", "Jarvis wake", "Jarvis wake up wake", "Jarvis wake up", "Open", "Open GitHub"]:
+        heard.heard(1, text)
+        clock.now += 0.3
+        heard.tick()
+    clock.now += wake.END_SILENCE
+    heard.tick()
+    assert events == [("wake",), ("reset",), ("request", "Open GitHub")]  # quick enough for no fresh segment
+
+
+def test_the_phrase_is_found_across_a_restart_while_waiting():
+    heard, clock, events = listener()
+    for text in ["Okay", "Okay so", "Jarvis wake up", "Jarvis wake up open notes"]:
+        heard.heard(1, text)
+    clock.now += wake.END_SILENCE
+    heard.tick()
+    assert events[-1] == ("request", "open notes")
+
+
+def test_a_restart_is_a_new_first_word():
+    assert restarted("Jarvis wake up", "Open") and restarted("Open GitHub", "and search")
+    assert not restarted("Jar", "Jarvis wake") and not restarted("Jarvis wake up wake", "Jarvis wake up")
+    assert not restarted("", "Open") and not restarted("Open", "")
