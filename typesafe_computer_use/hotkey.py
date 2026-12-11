@@ -83,6 +83,9 @@ class HoldKey:
         ready.set()
         Quartz.CFRunLoopRun()
 
+    def instructions(self) -> str:
+        return f"hold {self.key.replace('_', ' ')} and speak a request, then let go"
+
     def stop(self) -> None:
         if self._loop is not None:
             Quartz.CFRunLoopStop(self._loop)

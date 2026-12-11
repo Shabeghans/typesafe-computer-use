@@ -3,8 +3,9 @@
 macOS lets a process use speech recognition only if its app declares it, and a Python started from
 a terminal counts as the terminal, which does not. So the recognizer runs in a small Swift app,
 built on first use with the Xcode command line tools and launched with `open`, which makes it its
-own app with its own permissions. Signals turn its microphone on and off, and it appends what
-it hears to a file as JSON lines (see JevEars/JevEars.swift), which `AppleEars` follows.
+own app with its own permissions. For push to talk, signals turn its microphone on and off; for
+the wake phrase, it listens all the time and a signal starts a fresh segment. It appends what it
+hears to a file as JSON lines (see JevEars/JevEars.swift), which `AppleEars` follows.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 SOURCE = Path(__file__).parent / "JevEars"
@@ -39,9 +40,9 @@ class EarsError(RuntimeError):
     pass
 
 
-def vocabulary() -> list[str]:
-    """The sites above, then the installed app names."""
-    names = list(SITES)
+def vocabulary(first: Sequence[str] = ()) -> list[str]:
+    """`first` (the wake phrase), the sites above, then the installed app names."""
+    names = [*first, *SITES]
     for folder in (Path("/Applications"), Path("/System/Applications"), Path.home() / "Applications"):
         if folder.is_dir():
             names += sorted(app.stem for app in folder.glob("*.app"))
@@ -85,13 +86,30 @@ def build(app: Path = APP) -> Path:
 
 
 class AppleEars:
-    """Runs JevEars. `hold()` turns its microphone on and `release()` off; each utterance heard in
-    between goes to `on_utterance(text)` once the recognizer is done, and `on_partial(text)` gets it
-    as it is heard."""
+    """Runs JevEars.
 
-    def __init__(self, on_utterance: Callable[[str], None], on_partial: Callable[[str], None] = lambda text: None):
+    Push to talk: `hold()` turns its microphone on and `release()` off; each utterance heard in
+    between goes to `on_utterance(text)` once the recognizer is done, and `on_partial(text)` gets it
+    as it is heard.
+
+    Continuous (`on_segment` given): the microphone is always on, and every revision of every
+    segment goes to `on_segment(segment, text)`; `reset()` starts a new segment, and `on_tick()` is
+    called on each poll, so the listener can time silences.
+    """
+
+    def __init__(
+        self,
+        on_utterance: Callable[[str], None] = lambda text: None,
+        on_partial: Callable[[str], None] = lambda text: None,
+        on_segment: Callable[[int, str], None] | None = None,
+        on_tick: Callable[[], None] = lambda: None,
+        expect: Sequence[str] = (),
+    ):
         self.on_utterance = on_utterance
         self.on_partial = on_partial
+        self.on_segment = on_segment
+        self.on_tick = on_tick
+        self.expect = list(expect)
         self.on_device = False
         self._pid = 0
         self._folder = Path(tempfile.mkdtemp(prefix="jev-ears-"))
@@ -105,8 +123,10 @@ class AppleEars:
     def start(self) -> None:
         app = build()
         words = self._folder / "words.txt"
-        words.write_text("\n".join(vocabulary()))
+        words.write_text("\n".join(vocabulary(self.expect)))
         args = ["--out", str(self._log), "--parent", str(os.getpid()), "--words", str(words)]
+        if self.on_segment is not None:
+            args.append("--continuous")
         # -n: a fresh instance; -g: in the background, so the app being driven keeps the focus.
         subprocess.run(["open", "-n", "-g", str(app), "--args", *args], check=True)
         started = time.monotonic()
@@ -128,6 +148,10 @@ class AppleEars:
 
     def release(self) -> None:
         self._signal(signal.SIGUSR2)
+
+    def reset(self) -> None:
+        """Continuous: drop the segment being heard and start a new one."""
+        self._signal(signal.SIGUSR1)
 
     def _signal(self, number: int) -> None:
         if self._pid:
@@ -154,9 +178,13 @@ class AppleEars:
             self._ready.set()
         elif "error" in message:
             self._error = str(message["error"])
+        elif "notice" in message:
+            print(f"speech recognition: {message['notice']}")
         elif "text" in message:
             text = str(message["text"]).strip()
-            if message.get("final"):
+            if self.on_segment is not None:
+                self.on_segment(int(message.get("segment", 0)), text)
+            elif message.get("final"):
                 self.on_utterance(text)
             else:
                 self.on_partial(text)
@@ -164,6 +192,7 @@ class AppleEars:
     def run(self, done: threading.Event) -> None:
         while not done.is_set():
             self.poll()
+            self.on_tick()
             if self._error:
                 print(f"speech recognition stopped: {self._error}")
                 done.set()

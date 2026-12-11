@@ -68,3 +68,21 @@ def test_the_vocabulary_leads_with_sites_and_has_no_repeats(tmp_path, monkeypatc
     words = apple_speech.vocabulary()
     assert words[0] == "GitHub"
     assert len(words) == len(set(words)) <= apple_speech.MAX_WORDS
+
+
+def test_continuous_mode_reports_every_segment_and_resets_with_a_signal(monkeypatch):
+    segments = []
+    ears = AppleEars(on_segment=lambda segment, text: segments.append((segment, text)))
+    write(ears, {"text": "Jarvis wake", "final": False, "segment": 2}, {"text": "Jarvis wake up.", "final": True, "segment": 2})
+    ears.poll()
+    assert segments == [(2, "Jarvis wake"), (2, "Jarvis wake up.")]
+    sent = []
+    monkeypatch.setattr(apple_speech.os, "kill", lambda pid, number: sent.append(number))
+    ears._pid = 99
+    ears.reset()
+    assert sent == [apple_speech.signal.SIGUSR1]
+    ears.close()
+
+
+def test_the_wake_phrase_leads_the_vocabulary():
+    assert apple_speech.vocabulary(["jarvis wake up"])[:2] == ["jarvis wake up", "GitHub"]

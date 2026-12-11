@@ -99,32 +99,47 @@ an aborted run, print no answer.
 
 ## Voice mode
 
-`clicker-voice` is push to talk: hold right Option, say a request, let go, and it is done. Hold it
-again for the next one, even while the last is still running; requests run in order.
+`clicker-voice` listens for a wake phrase, like a smart speaker: say "Jarvis, wake up, open
+GitHub", and it is done. Then it goes back to waiting for the phrase. Say the next request even
+while the last is still running; requests run in order.
 
 ```
-clicker-voice          # dry run: one step per request, prints what it would do
-clicker-voice --act    # drives the machine
-bin/jev                # the same as clicker-voice --act, from anywhere; alias it as jev
+clicker-voice              # dry run: one step per request, prints what it would do
+clicker-voice --act        # drives the machine
+bin/jev                    # the same as clicker-voice --act, from anywhere; alias it as jev
+bin/jev --key              # push to talk instead: hold right Option while you speak
 ```
 
-- The microphone is on only while the key is held. What was said in between is one request, so
-  there is no guessing where a request ends. `--key` picks another key: `right_command` or `fn`.
-- macOS's own speech recognition (the engine behind Dictation) hears it, on the Mac when it
-  supports that. It is told to expect the installed app names and common sites, so "GitHub"
-  comes through as GitHub. macOS lets only an app that declares it use speech recognition, and a
-  terminal does not, so it runs in a small helper app, JevEars, compiled on first use with the
-  Xcode command line tools into `~/Library/Application Support/typesafe-computer-use/`. The first
-  run asks you to let **JevEars** use the microphone and speech recognition.
+- **The wake phrase** is `jarvis wake up` unless you set `JEV_WAKE_PHRASE` in `.env` (keep it
+  there to keep it to yourself) or pass `--wake "..."`. It is matched word for word, ignoring case
+  and punctuation, so pick two or three words the recognizer knows that are never said together
+  otherwise: no made-up words (they come through as something else) and no numbers.
+- A chime (Tink) says it heard the phrase. Say the request in the same breath or after the chime;
+  it ends when you have been quiet for 1.5 seconds (Pop), or after 8 seconds if you say nothing
+  (Bottle). Requests longer than 30 seconds are cut off.
+- The microphone is always on, and macOS recognizes speech on the Mac when it can (the output
+  says whether it does: on a Mac that sends speech to Apple's servers, everything said near it
+  goes there). Nothing heard before the phrase is printed or kept. A Mac mini has no microphone
+  of its own: plug one in; JevEars picks up a microphone plugged in or unplugged while it runs.
+- **Push to talk** (`--key`, or `--key right_command` or `--key fn`): the microphone is on only
+  while the key is held, and what was said in between is one request.
+- macOS's own speech recognition (the engine behind Dictation) hears it. It is told to expect the
+  wake phrase, the installed app names and common sites, so "GitHub" comes through as GitHub.
+  macOS lets only an app that declares it use speech recognition, and a terminal does not, so it
+  runs in a small helper app, JevEars, compiled on first use with the Xcode command line tools
+  into `~/Library/Application Support/typesafe-computer-use/`. The first run, and the first after
+  JevEars changes, asks you to let **JevEars** use the microphone and speech recognition.
 - Each request runs the ordinary step loop, sharing the action history, so "now search for
   typesafe" follows on. It ends without the final answer: no screenshot goes to a model. The
   output says `done: Jev judged the request complete` when the classifier stopped on `done`, and
   why it stopped otherwise. The writer (Haiku) still composes the text to type and unknown URLs.
-- Saying only "stop" or "cancel" ends the running request and drops the queue. Ctrl-C or the mouse
-  in the top-left corner ends the session.
+- A request of only "stop" or "cancel" ("Jarvis, wake up, stop") ends the running request and
+  drops the queue. Ctrl-C or the mouse in the top-left corner ends the session.
 
-The key is watched with an event tap, which needs your terminal's **Accessibility** permission,
-as driving does. The session folder, `runs/voice-<timestamp>/`, holds one run folder per request.
+Driving, and the push-to-talk key's event tap, need your terminal's **Accessibility**
+permission. On an unattended Mac, keep the display awake and unlocked (System Settings > Lock
+Screen), since Jev works from what is on the screen. The session folder,
+`runs/voice-<timestamp>/`, holds one run folder per request.
 
 ## How a step works
 

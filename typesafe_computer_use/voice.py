@@ -1,9 +1,11 @@
-"""Voice mode: push to talk, and each thing said is done.
+"""Voice mode: each thing said is done.
 
-Holding the key turns the microphone on; letting go turns it off, and what was said in between is
-one request. macOS's speech recognition hears it, through the JevEars helper app (apple_speech.py).
-Each request goes on a queue, and a worker thread runs the ordinary step loop on it, so the key can
-be held again for the next one while the last is still being done. Saying only "stop" or "cancel"
+Two triggers mark where a request starts and ends. With the wake phrase (wake.py), the microphone
+is always on: the words after the phrase are the request, until the speaker stops. With push to
+talk (hotkey.py), holding the key turns the microphone on, and what was said until it comes up is
+the request. macOS's speech recognition hears it, through the JevEars helper app (apple_speech.py).
+Each request goes on a queue, and a worker thread runs the ordinary step loop on it, so the next one
+can be said while the last is still being done. Saying only "stop" or "cancel"
 ends the request being done and drops the queue.
 
 Requests end without the writer's final answer: the step loop says itself whether Jev judged the
@@ -56,7 +58,7 @@ class Session:
     done: threading.Event = field(default_factory=threading.Event)  # ends the session
 
     def heard(self, text: str, say: Callable[[str], None] = print) -> None:
-        """One utterance, from key down to key up."""
+        """One request: what followed the wake phrase, or what was said while the key was held."""
         if not text:
             say("heard nothing")
         elif is_cancel(text):
@@ -94,16 +96,16 @@ def acting_loop(session: Session, ctx_factory, make_config: Callable[[str, Path]
             session.done.set()
 
 
-def start(session: Session, ctx_factory, make_config: Callable[[str, Path], RunConfig], ears, key) -> None:
+def start(session: Session, ctx_factory, make_config: Callable[[str, Path], RunConfig], ears, trigger) -> None:
     """Listen until Ctrl-C or the mouse-corner abort.
 
-    `ears` has start(), hold(), release(), run(done), describe() and close(), and reports each
-    utterance to session.heard. `key` calls ears.hold and ears.release; it has start() and stop().
+    `ears` has start(), run(done), describe() and close(), and reports each request to
+    session.heard. `trigger` (a HoldKey or a WakeTrigger) has start(), stop() and instructions().
     """
     session.out.mkdir(parents=True, exist_ok=True)
     try:
         ears.start()
-        key.start()
+        trigger.start()
         threads = [
             threading.Thread(target=ears.run, args=(session.done,), name="hear", daemon=True),
             threading.Thread(target=acting_loop, args=(session, ctx_factory, make_config), name="act", daemon=True),
@@ -111,8 +113,8 @@ def start(session: Session, ctx_factory, make_config: Callable[[str, Path], RunC
         for thread in threads:
             thread.start()
         print(
-            f"ready, with {ears.describe()}. hold {key.key.replace('_', ' ')} and speak a request, "
-            "then let go. Ctrl-C or the mouse in the top-left corner ends the session."
+            f"ready, with {ears.describe()}. {trigger.instructions()}. "
+            "Ctrl-C or the mouse in the top-left corner ends the session."
         )
         try:
             while not session.done.is_set():
@@ -125,6 +127,6 @@ def start(session: Session, ctx_factory, make_config: Callable[[str, Path], RunC
         for thread in threads:
             thread.join(timeout=5)
     finally:
-        key.stop()
+        trigger.stop()
         ears.close()
     print(f"session folder: {session.out}")
